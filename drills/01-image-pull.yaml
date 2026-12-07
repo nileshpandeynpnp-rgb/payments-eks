@@ -1,4 +1,4 @@
-# DRILL 1: ErrImagePull / ImagePullBackOff - the image tag does not exist.
+# DRILL 1: ErrImagePull / ImagePullBackOff - the image tag does not exist in ECR.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,10 +12,15 @@ spec:
     metadata:
       labels: {app: drill-image, kit: checkride-drill}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: app
-          image: public.ecr.aws/docker/library/busybox:9.99-does-not-exist
+          image: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p:busybox-9.99-does-not-exist   # wrong tag: the real one is busybox-1.37
           command: ["sleep", "3600"]
           resources:
             requests: {cpu: 10m, memory: 16Mi}
             limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false

@@ -13,15 +13,20 @@ spec:
     metadata:
       labels: {app: drill-port, kit: checkride-drill}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: app
-          image: public.ecr.aws/docker/library/busybox:1.37
-          command: ["sh", "-c", "mkdir -p /www && echo hello > /www/index.html && httpd -f -p 8080 -h /www"]
+          image: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p:busybox-1.37
+          command: ["sh", "-c", "mkdir -p /tmp/www && echo hello > /tmp/www/index.html && httpd -f -p 8080 -h /tmp/www"]
           ports:
             - containerPort: 8080
           resources:
             requests: {cpu: 10m, memory: 16Mi}
             limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
 ---
 apiVersion: v1
 kind: Service

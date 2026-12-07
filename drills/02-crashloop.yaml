@@ -12,10 +12,15 @@ spec:
     metadata:
       labels: {app: drill-crash, kit: checkride-drill}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: app
-          image: public.ecr.aws/docker/library/busybox:1.37
+          image: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p:busybox-1.37
           command: ["sh", "-c", "echo starting payments worker; echo 'ERROR: DB_PASSWORD is not set' >&2; exit 1"]
           resources:
             requests: {cpu: 10m, memory: 16Mi}
             limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false

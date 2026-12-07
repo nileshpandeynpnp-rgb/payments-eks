@@ -1,4 +1,4 @@
-# DRILL 5: Pending - the Pod asks for more CPU than any node has free, so the scheduler cannot place it.
+# DRILL 5: Pending - the Pod asks for a node type that does not exist, so the scheduler cannot place it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,10 +12,17 @@ spec:
     metadata:
       labels: {app: drill-pending, kit: checkride-drill}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      nodeSelector:
+        workload: gpu-payments   # wrong: no node has this label
       containers:
         - name: app
-          image: public.ecr.aws/docker/library/busybox:1.37
+          image: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p:busybox-1.37
           command: ["sleep", "3600"]
           resources:
-            requests: {cpu: "64", memory: 16Mi}   # 64 whole CPUs
-            limits: {cpu: "64", memory: 32Mi}
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false

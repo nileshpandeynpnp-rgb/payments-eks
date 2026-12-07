@@ -1,4 +1,4 @@
-# DRILL 6: OOMKilled - the program uses more memory than its limit, so the kernel kills it.
+# DRILL 6: OOMKilled - the program uses more memory than its limit, so it is killed.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,10 +12,15 @@ spec:
     metadata:
       labels: {app: drill-oom, kit: checkride-drill}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: app
-          image: public.ecr.aws/docker/library/python:3.12-slim
-          command: ["python", "-c", "import time; print('loading 300 MB of card data', flush=True); x = bytearray(300 * 1024 * 1024); time.sleep(3600)"]
+          image: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p:busybox-1.37
+          command: ["sh", "-c", "echo 'loading 300 MB of card data into memory'; dd if=/dev/zero of=/dev/null bs=300M count=1; echo loaded; sleep 3600"]
           resources:
-            requests: {cpu: 10m, memory: 64Mi}
-            limits: {cpu: 100m, memory: 100Mi}
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 64Mi}   # too small: the program needs about 300 MB
+          securityContext:
+            allowPrivilegeEscalation: false
