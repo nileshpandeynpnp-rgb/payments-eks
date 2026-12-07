@@ -1,11 +1,11 @@
 {
   "repository": "783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p",
-  "initialized": false,
+  "initialized": true,
   "live": "blue",
   "versions": {
-    "blue": "not-built-yet",
-    "green": "not-built-yet",
-    "web": "not-built-yet"
+    "blue": "1.0.0-118fe44",
+    "green": "1.0.0-118fe44",
+    "web": "1.0.0-118fe44"
   },
   "previous_live_version": "",
   "support_tags": {
@@ -13,6 +13,10 @@
     "busybox": "busybox-1.37"
   },
   "history": [
+    {
+      "at": "2026-12-07T09:00:16Z",
+      "action": "first release 1.0.0-118fe44 on both colours, blue live"
+    },
     {
       "at": "2026-12-07T08:28:36Z",
       "action": "kit prepared for ECR; waiting for the first pipeline run"
