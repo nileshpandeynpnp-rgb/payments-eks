@@ -1,0 +1,61 @@
+# Release gate, run by Argo CD after EVERY sync (a PostSync hook), once all Pods are healthy.
+#   Gate A: the IDLE colour (payments-api-preview, where a new version lands) is ready and approves
+#           5 test payments, each within 2 seconds.
+#   Gate B: the real customer path (web -> payments-api -> Redis) approves 3 test payments.
+# If any check fails, this Job fails and Argo CD marks the sync as FAILED. Customers stay on the
+# live colour, because only the promote workflow moves them.
+# Read the result:  kubectl logs job/release-smoke-test -n nilesh-p
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: release-smoke-test
+  labels: {app: release-smoke-test, kit: checkride}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels: {app: release-smoke-test, kit: checkride}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: test
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              fail=0
+              echo "== Gate A: new version on the idle colour (payments-api-preview) =="
+              if out=$(wget -q -O - -T 3 http://payments-api-preview:8080/health/ready 2>&1); then
+                echo "health OK   $out"
+              else
+                echo "health FAIL $out"; fail=1
+              fi
+              for i in 1 2 3 4 5; do
+                if out=$(wget -q -O - -T 2 --post-data "amount=10$i" http://payments-api-preview:8080/pay 2>&1); then
+                  echo "payment $i OK   $out"
+                else
+                  echo "payment $i FAIL $out"; fail=1
+                fi
+              done
+              echo "== Gate B: customer path (web -> live payments-api -> redis) =="
+              for i in 1 2 3; do
+                if out=$(wget -q -O - -T 3 --post-data "amount=20$i" http://web/api/pay 2>&1); then
+                  echo "customer $i OK   $out"
+                else
+                  echo "customer $i FAIL $out"; fail=1
+                fi
+              done
+              if [ "$fail" -eq 0 ]; then echo "RESULT: ALL GATES PASSED"; else echo "RESULT: GATE FAILED - do not promote"; fi
+              exit $fail
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false

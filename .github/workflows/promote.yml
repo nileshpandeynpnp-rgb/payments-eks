@@ -1,0 +1,47 @@
+# Promote: move customers to the IDLE colour (the new version). One Git commit to k8s/; Argo CD applies it.
+# Run it from GitHub: Actions -> promote -> Run workflow, only after release-smoke-test PASSED in Argo CD.
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      smoke_test_passed:
+        description: 'I checked Argo CD: release-smoke-test PASSED for the new version'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-payments
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Switch customers to the new colour
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stop unless the smoke test was checked
+        if: ${{ !inputs.smoke_test_passed }}
+        run: |
+          echo "::error::Tick the box only after release-smoke-test passed in Argo CD."
+          exit 1
+
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Switch the live Service to the idle colour
+        run: python3 scripts/gitops.py promote
+
+      - name: Commit and push (Argo CD picks this up)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s
+          git commit -m "release: promote idle colour to live [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -1,5 +1,5 @@
 # Run the whole payments app on your laptop (Step 3), before putting it on EKS.
-#   docker compose up --build        then open http://localhost:8080
+#   docker compose up --build        then open http://localhost:8090
 #   docker compose down              to stop it
 services:
   redis:

@@ -1,27 +1,23 @@
-# web: normal rolling update (Day 2). maxUnavailable 0 = never fewer than 2 ready
-# Pods, so the page never goes down while a new version rolls out.
-# __WEB_IMAGE__ is filled in by scripts/release.ps1.
+# payments-api, GREEN colour. Blue and green always run side by side;
+# the Service "payments-api" (payments-api-services.yaml) decides which one customers reach.
+# The image name "payments-api-green" is replaced by Kustomize with the real image and the
+# version written by scripts/gitops.py (deploy/kustomization.yaml, images:).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: web
-  labels: {app: web, kit: checkride}
+  name: payments-api-green
+  labels: {app: payments-api, color: green, kit: checkride}
 spec:
   replicas: 2
-  revisionHistoryLimit: 5
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+  revisionHistoryLimit: 3
   selector:
-    matchLabels: {app: web}
+    matchLabels: {app: payments-api, color: green}
   template:
     metadata:
-      labels: {app: web, kit: checkride}
+      labels: {app: payments-api, color: green, kit: checkride}
     spec:
       imagePullSecrets:
-        - name: ghcr-pull   # only used if the images are private; harmless if missing
+        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
       terminationGracePeriodSeconds: 30
@@ -30,10 +26,10 @@ spec:
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
-            matchLabels: {app: web}
+            matchLabels: {app: payments-api, color: green}
       containers:
-        - name: web
-          image: __WEB_IMAGE__
+        - name: api
+          image: payments-api-green
           ports:
             - containerPort: 8080
           envFrom:
@@ -51,7 +47,7 @@ spec:
           lifecycle:
             preStop:
               exec:
-                command: ["sleep", "5"]   # let in-flight requests finish before stopping
+                command: ["sleep", "5"]
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {cpu: 200m, memory: 256Mi}
@@ -59,15 +55,3 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: web
-  labels: {app: web, kit: checkride}
-spec:
-  selector: {app: web}
-  ports:
-    - name: http
-      port: 80
-      targetPort: 8080

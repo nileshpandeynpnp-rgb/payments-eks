@@ -1,0 +1,21 @@
+{
+  "repository": "783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p",
+  "initialized": false,
+  "live": "blue",
+  "versions": {
+    "blue": "not-built-yet",
+    "green": "not-built-yet",
+    "web": "not-built-yet"
+  },
+  "previous_live_version": "",
+  "support_tags": {
+    "redis": "redis-7.4-alpine",
+    "busybox": "busybox-1.37"
+  },
+  "history": [
+    {
+      "at": "2026-12-07T08:28:36Z",
+      "action": "kit prepared for ECR; waiting for the first pipeline run"
+    }
+  ]
+}

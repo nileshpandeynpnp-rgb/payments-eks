@@ -1,0 +1,24 @@
+# Public entry point on the shared ALB (AWS Load Balancer Controller), on a path only this app uses.
+# Customers open:  http://<shared ALB address>/nilesh-p/
+# Find the address: kubectl get ingress payments-web -n nilesh-p
+# The blue-green switch happens BEHIND web (Service payments-api), so this Ingress never changes during a release.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: payments-web
+  labels: {app: web, kit: checkride}
+  annotations:
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /health/ready
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /nilesh-p
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

@@ -59,7 +59,7 @@ function Invoke-KubeOrDie {
     return $r
 }
 
-# Read a template from k8s\templates and fill in the __PLACEHOLDERS__.
+# (Old runner-based release helper, kept for reference; Argo CD now applies deploy/.)
 function Get-Rendered {
     param([Parameter(Mandatory)][string]$Template, [Parameter(Mandatory)][hashtable]$Values)
     $path = Join-Path (Join-Path (Join-Path $script:KitRoot 'k8s') 'templates') $Template

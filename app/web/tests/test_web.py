@@ -70,3 +70,16 @@ def test_api_down_gives_502_not_crash():
 @pytest.mark.parametrize("path", ["/health/live", "/health/ready"])
 def test_health(path):
     assert make(FakeHttp()).get(path).status_code == 200
+
+
+def test_base_path_serves_page_and_api_under_prefix():
+    http = FakeHttp(FakeResponse(200, {"status": "approved", "version": "api-1"}))
+    c = create_app(payments_url="http://payments-api:8080", version="w", http=http, base_path="/nilesh-p").test_client()
+    page = c.get("/nilesh-p/")
+    assert page.status_code == 200
+    assert b"const BASE = '/nilesh-p';" in page.data
+    assert c.post("/nilesh-p/api/pay", data={"amount": "5"}).status_code == 200
+    assert c.get("/nilesh-p/health/ready").status_code == 200
+    assert c.get("/nilesh-p").status_code in (301, 308)       # redirects to /nilesh-p/
+    root = c.get("/")                                         # probes and port-forward still use /
+    assert root.status_code == 200 and b"const BASE = '';" in root.data

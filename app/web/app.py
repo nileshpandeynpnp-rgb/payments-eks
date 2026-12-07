@@ -9,12 +9,15 @@ Endpoints
   GET  /health/live      liveness
   GET  /health/ready     readiness (does NOT depend on payments-api, so the page
                          stays up and shows a clear error if the API is down)
+
+Behind the shared ALB the app is reached on its own path, e.g. /nilesh-p/ (env BASE_PATH).
+Every route also works under that prefix, and the page calls the API under the same prefix.
 """
 import os
 import socket
 
 import requests
-from flask import Flask, jsonify, request
+from flask import Blueprint, Flask, jsonify, request
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Payments demo</title>
@@ -37,8 +40,9 @@ PAGE = """<!doctype html>
   <tbody id="rows"></tbody></table>
 </div>
 <script>
+const BASE = '{base}';
 async function pay(){
-  const r = await fetch('/api/pay',{method:'POST',headers:{'Content-Type':'application/json'},
+  const r = await fetch(BASE + '/api/pay',{method:'POST',headers:{'Content-Type':'application/json'},
                          body:JSON.stringify({amount:document.getElementById('amount').value})});
   const b = await r.json();
   const el = document.getElementById('result');
@@ -48,7 +52,7 @@ async function pay(){
   load();
 }
 async function load(){
-  const r = await fetch('/api/recent'); if(!r.ok) return;
+  const r = await fetch(BASE + '/api/recent'); if(!r.ok) return;
   const b = await r.json();
   document.getElementById('total').textContent = b.total;
   document.getElementById('rows').innerHTML = b.recent.map(p =>
@@ -59,9 +63,13 @@ load(); setInterval(load, 3000);
 </body></html>"""
 
 
-def create_app(payments_url=None, version=None, http=None):
+def create_app(payments_url=None, version=None, http=None, base_path=None):
     app = Flask(__name__)
+    site = Blueprint("site", __name__)
     payments_url = (payments_url or os.environ.get("PAYMENTS_URL", "http://payments-api:8080")).rstrip("/")
+    base = (base_path if base_path is not None else os.environ.get("BASE_PATH", "")).strip().rstrip("/")
+    if base and not base.startswith("/"):
+        base = "/" + base
     version = version or os.environ.get("APP_VERSION", "dev")
     pod = socket.gethostname()
     http = http or requests.Session()
@@ -82,27 +90,31 @@ def create_app(payments_url=None, version=None, http=None):
         body["web_version"] = version
         return jsonify(body), r.status_code
 
-    @app.get("/")
+    @site.get("/")
     def index():
-        return PAGE.replace("{web_version}", version).replace("{pod}", pod)
+        prefix = base if base and request.path.startswith(base + "/") else ""
+        return PAGE.replace("{web_version}", version).replace("{pod}", pod).replace("{base}", prefix)
 
-    @app.post("/api/pay")
+    @site.post("/api/pay")
     def pay():
         data = request.get_json(silent=True) or request.form
         return forward("POST", "/pay", json={"amount": data.get("amount")})
 
-    @app.get("/api/recent")
+    @site.get("/api/recent")
     def recent():
         return forward("GET", "/payments/recent")
 
-    @app.get("/health/live")
+    @site.get("/health/live")
     def live():
         return jsonify(status="alive", version=version)
 
-    @app.get("/health/ready")
+    @site.get("/health/ready")
     def ready():
         return jsonify(status="ready", version=version)
 
+    app.register_blueprint(site)                                   # /, /api/..., /health/...
+    if base:
+        app.register_blueprint(site, url_prefix=base, name="site_prefixed")  # /nilesh-p/...
     return app
 
 

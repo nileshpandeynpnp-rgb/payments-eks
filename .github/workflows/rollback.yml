@@ -1,17 +1,13 @@
-# Instant rollback: one click in GitHub (Actions -> rollback -> Run workflow).
-# Points Service payments-api back at the previous colour. No rebuild, takes seconds.
+# Rollback: move customers back to the previous version, which is still running on the other colour.
+# One Git commit; Argo CD applies it within seconds of syncing. No rebuild, no new Pods.
+# Run it from GitHub: Actions -> rollback -> Run workflow.
 name: rollback
 
 on:
   workflow_dispatch:
-    inputs:
-      force:
-        description: 'Switch even if the other colour is not the last good version'
-        type: boolean
-        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-payments
@@ -19,17 +15,22 @@ concurrency:
 
 jobs:
   rollback:
-    name: Roll payments-api back to the previous colour
-    runs-on: [self-hosted, eks-laptop]
+    name: Switch customers back to the previous version
+    runs-on: ubuntu-latest
     steps:
       - name: Get the code
         uses: actions/checkout@v7
+        with:
+          ref: main
 
-      - name: Roll back
-        shell: powershell
+      - name: Switch the live Service back
+        run: python3 scripts/gitops.py rollback
+
+      - name: Commit and push (Argo CD picks this up)
         run: |
-          if ('${{ vars.KUBECONFIG_PATH }}') { $env:KUBECONFIG = '${{ vars.KUBECONFIG_PATH }}' }
-          $ns = '${{ vars.K8S_NAMESPACE }}'
-          if (-not $ns) { $ns = 'nilesh-p' }
-          if ('${{ inputs.force }}' -eq 'true') { .\scripts\rollback.ps1 -Namespace $ns -Force } else { .\scripts\rollback.ps1 -Namespace $ns }
-          exit $LASTEXITCODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s
+          git commit -m "release: rollback to previous version [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

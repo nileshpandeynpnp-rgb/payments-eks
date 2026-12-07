@@ -1,0 +1,34 @@
+# Written by scripts/gitops.py - do not edit by hand.
+# payments-api         -> LIVE colour (blue): what web and customers use
+# payments-api-preview -> IDLE colour (green): where a new version lands and is tested first
+# Switching colour = changing one label in a selector. That is the whole promotion / rollback.
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-api
+  labels: {app: payments-api, kit: checkride}
+  annotations:
+    release/color: "blue"
+    release/version: "not-built-yet"
+    release/previous-version: ""
+spec:
+  selector: {app: payments-api, color: blue}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-api-preview
+  labels: {app: payments-api, kit: checkride}
+  annotations:
+    release/color: "green"
+    release/version: "not-built-yet"
+spec:
+  selector: {app: payments-api, color: green}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

@@ -1,0 +1,33 @@
+# Everything Argo CD applies to namespace nilesh-p. Argo CD runs "kustomize build" on this folder,
+# so this file decides which resources exist and which image version each one runs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - config.yaml
+  - redis.yaml
+  - customer-traffic.yaml
+  - pdb.yaml
+  - web.yaml
+  - payments-api-blue.yaml
+  - payments-api-green.yaml
+  - payments-api-services.yaml
+  - ingress.yaml
+  - smoke-test.yaml
+# BEGIN images (written by scripts/gitops.py - do not edit by hand)
+images:
+  - name: payments-web
+    newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
+    newTag: "web-not-built-yet"
+  - name: payments-api-blue
+    newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
+    newTag: "api-not-built-yet"
+  - name: payments-api-green
+    newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
+    newTag: "api-not-built-yet"
+  - name: public.ecr.aws/docker/library/redis
+    newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
+    newTag: "redis-7.4-alpine"
+  - name: public.ecr.aws/docker/library/busybox
+    newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
+    newTag: "busybox-1.37"
+# END images

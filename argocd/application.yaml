@@ -1,0 +1,21 @@
+# The Argo CD Application for this repo, the same settings you enter in the Argo CD UI:
+#   project nilesh-p, repo payments-eks, path k8s, revision main, namespace nilesh-p.
+# Usually created in the UI (Applications -> + NEW APP). Kept here as the written record.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nilesh-payments
+  namespace: argocd
+spec:
+  project: nilesh-p
+  source:
+    repoURL: https://github.com/nileshpandeynpnp-rgb/payments-eks.git
+    targetRevision: main
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nilesh-p
+  syncPolicy:
+    automated:
+      prune: true      # delete things that were removed from Git
+      selfHeal: true   # undo manual changes, so Git always wins

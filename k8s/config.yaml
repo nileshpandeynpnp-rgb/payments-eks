@@ -8,3 +8,4 @@ data:
   REDIS_HOST: redis
   REDIS_PORT: "6379"
   PAYMENTS_URL: http://payments-api:8080
+  BASE_PATH: /nilesh-p          # web is reached at http://<shared ALB>/nilesh-p/

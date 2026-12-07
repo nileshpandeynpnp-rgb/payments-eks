@@ -1,7 +1,11 @@
-# CI/CD for the payments platform.
-#   build  (GitHub's cloud machine): unit tests -> build 2 images -> push to GitHub Container Registry
-#   deploy (runner on Nilesh's laptop, whose IP the EKS API allows): blue-green release with 4 gates
-# Every push to main that touches the app, manifests or scripts runs this. You can also run it by hand.
+# CI/CD for the payments platform (GitOps with Argo CD).
+#   build  : unit tests -> build 2 images -> push to Amazon ECR
+#            (logs in to AWS with OIDC: GitHub proves who it is, AWS gives a short-lived role session;
+#             no AWS keys are stored in GitHub)
+#   gitops : write the new version into k8s/ (one Git commit). First release: both colours.
+#            Afterwards: the IDLE colour only. Argo CD, inside the cluster, syncs it and runs the
+#            release-smoke-test gate. Customers stay on the live colour until "promote".
+# GitHub never logs in to the cluster: Argo CD pulls from Git.
 name: release
 
 on:
@@ -9,110 +13,131 @@ on:
     branches: [main]
     paths:
       - 'app/**'
-      - 'k8s/**'
       - 'scripts/**'
       - 'VERSION'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
-  packages: write
+  contents: write    # the gitops job commits the new version to k8s/
+  id-token: write    # lets the build job log in to AWS with OIDC
 
 # Never run two releases at the same time; a second one waits for the first.
 concurrency:
   group: release-payments
   cancel-in-progress: false
 
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::783764579167:role/eks-checkride-shared-nilesh-p-cicd
+  ECR_REGISTRY: 783764579167.dkr.ecr.ap-south-1.amazonaws.com
+  ECR_REPOSITORY: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
+
 jobs:
   build:
-    name: Test, build and push images
+    name: Test, build and push images to ECR
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      api_image: ${{ steps.meta.outputs.api_image }}
-      web_image: ${{ steps.meta.outputs.web_image }}
     steps:
       - name: Get the code
         uses: actions/checkout@v7
 
-      - name: Unit tests (both apps)
+      - name: Unit tests (both apps and the release tool)
         run: |
           python3 -m venv .venv
           . .venv/bin/activate
-          pip install --quiet -r app/payments-api/requirements.txt -r app/payments-api/requirements-dev.txt -r app/web/requirements.txt -r app/web/requirements-dev.txt
-          python -m pytest -q app/payments-api/tests app/web/tests
+          pip install --quiet -r app/payments-api/requirements.txt -r app/payments-api/requirements-dev.txt -r app/web/requirements.txt -r app/web/requirements-dev.txt pyyaml
+          python -m pytest -q app/payments-api/tests app/web/tests scripts/tests
 
-      - name: Work out the version and image names
+      - name: Work out the version
         id: meta
         run: |
-          owner="${GITHUB_REPOSITORY_OWNER,,}"            # registry names must be lower case
           version="$(tr -d '[:space:]' < VERSION)-${GITHUB_SHA::7}"
-          {
-            echo "version=$version"
-            echo "api_image=ghcr.io/$owner/payments-api:$version"
-            echo "web_image=ghcr.io/$owner/payments-web:$version"
-          } >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Release version: $version"
 
-      - name: Log in to GitHub Container Registry
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - name: Log in to AWS (OIDC, role eks-checkride-shared-nilesh-p-cicd)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-${{ github.run_id }}
 
-      - name: Build and push payments-api image
+      - name: Log in to Amazon ECR
+        run: aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+      - name: Build and push payments-api (tag api-<version>)
         env:
-          IMAGE: ${{ steps.meta.outputs.api_image }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker build --build-arg "APP_VERSION=$VERSION" \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            -t "$IMAGE" app/payments-api
-          docker push "$IMAGE"
+            -t "$ECR_REPOSITORY:api-$VERSION" app/payments-api
+          docker push "$ECR_REPOSITORY:api-$VERSION"
 
-      - name: Build and push web image
+      - name: Build and push web (tag web-<version>)
         env:
-          IMAGE: ${{ steps.meta.outputs.web_image }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker build --build-arg "APP_VERSION=$VERSION" \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            -t "$IMAGE" app/web
-          docker push "$IMAGE"
+            -t "$ECR_REPOSITORY:web-$VERSION" app/web
+          docker push "$ECR_REPOSITORY:web-$VERSION"
+
+      - name: Copy Redis and busybox into ECR (once), so every image comes from ECR
+        run: |
+          copy_once() {
+            src="$1"; tag="$2"
+            if aws ecr describe-images --repository-name checkride/nilesh-p --image-ids "imageTag=$tag" --region "$AWS_REGION" >/dev/null 2>&1; then
+              echo "$tag already in ECR"
+              return 0
+            fi
+            docker pull "$src"
+            docker tag "$src" "$ECR_REPOSITORY:$tag"
+            if ! out=$(docker push "$ECR_REPOSITORY:$tag" 2>&1); then
+              echo "$out"
+              # With tag immutability on, a second push of the same tag is refused; that is fine.
+              if echo "$out" | grep -qiE "already exists|immutable"; then echo "$tag already in ECR"; else exit 1; fi
+            fi
+          }
+          copy_once public.ecr.aws/docker/library/redis:7.4-alpine redis-7.4-alpine
+          copy_once public.ecr.aws/docker/library/busybox:1.37 busybox-1.37
 
       - name: Summary
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           {
-            echo "### Images built for ${{ steps.meta.outputs.version }}"
-            echo "- \`${{ steps.meta.outputs.api_image }}\`"
-            echo "- \`${{ steps.meta.outputs.web_image }}\`"
+            echo "### Images pushed to ECR for $VERSION"
+            echo "- \`$ECR_REPOSITORY:api-$VERSION\`"
+            echo "- \`$ECR_REPOSITORY:web-$VERSION\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  deploy:
-    name: Blue-green release to EKS
+  gitops:
+    name: Write the new version into k8s/ (Git commit for Argo CD)
     needs: build
-    runs-on: [self-hosted, eks-laptop]
+    runs-on: ubuntu-latest
     steps:
       - name: Get the code
         uses: actions/checkout@v7
+        with:
+          ref: main
 
-      - name: Copy images into Amazon ECR (only when variable REGISTRY = ecr)
-        id: ecr
-        if: vars.REGISTRY == 'ecr'
-        shell: powershell
+      - name: Put the new version on the idle colour (both colours on the first release)
         env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $env:GHCR_TOKEN | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          .\scripts\promote-to-ecr.ps1 -ApiSource '${{ needs.build.outputs.api_image }}' -WebSource '${{ needs.build.outputs.web_image }}' -Version '${{ needs.build.outputs.version }}' -EcrRepository '${{ vars.ECR_REPOSITORY }}' -Region 'ap-south-1'
+          VERSION: ${{ needs.build.outputs.version }}
+        run: python3 scripts/gitops.py deploy --version "$VERSION"
 
-      - name: Release (blue-green with 4 gates)
-        shell: powershell
+      - name: Commit and push (Argo CD picks this up)
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          if ('${{ vars.KUBECONFIG_PATH }}') { $env:KUBECONFIG = '${{ vars.KUBECONFIG_PATH }}' }
-          $ns = '${{ vars.K8S_NAMESPACE }}'
-          if (-not $ns) { $ns = 'nilesh-p' }
-          .\scripts\release.ps1 -ApiImage '${{ steps.ecr.outputs.api_image || needs.build.outputs.api_image }}' -WebImage '${{ steps.ecr.outputs.web_image || needs.build.outputs.web_image }}' -Version '${{ needs.build.outputs.version }}' -Namespace $ns
-          exit $LASTEXITCODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s
+          git commit -m "release: deploy $VERSION [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
