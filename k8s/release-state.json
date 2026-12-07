@@ -1,18 +1,22 @@
 {
   "repository": "783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p",
   "initialized": true,
-  "live": "green",
+  "live": "blue",
   "versions": {
     "blue": "1.0.0-118fe44",
     "green": "1.2.1-73f43db",
     "web": "1.2.1-73f43db"
   },
-  "previous_live_version": "1.0.0-118fe44",
+  "previous_live_version": "1.2.1-73f43db",
   "support_tags": {
     "redis": "redis-7.4-alpine",
     "busybox": "busybox-1.37"
   },
   "history": [
+    {
+      "at": "2026-12-07T10:55:20Z",
+      "action": "promote blue (1.0.0-118fe44) to live"
+    },
     {
       "at": "2026-12-07T10:55:04Z",
       "action": "promote green (1.2.1-73f43db) to live"
