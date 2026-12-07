@@ -1,0 +1,21 @@
+# DRILL 6: OOMKilled - the program uses more memory than its limit, so the kernel kills it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-oom
+  labels: {app: drill-oom, kit: checkride-drill}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: drill-oom}
+  template:
+    metadata:
+      labels: {app: drill-oom, kit: checkride-drill}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/python:3.12-slim
+          command: ["python", "-c", "import time; print('loading 300 MB of card data', flush=True); x = bytearray(300 * 1024 * 1024); time.sleep(3600)"]
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 100Mi}

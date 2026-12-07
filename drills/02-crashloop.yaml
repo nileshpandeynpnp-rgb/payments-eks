@@ -1,0 +1,21 @@
+# DRILL 2: CrashLoopBackOff - the program starts, fails, and Kubernetes keeps restarting it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-crash
+  labels: {app: drill-crash, kit: checkride-drill}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: drill-crash}
+  template:
+    metadata:
+      labels: {app: drill-crash, kit: checkride-drill}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c", "echo starting payments worker; echo 'ERROR: DB_PASSWORD is not set' >&2; exit 1"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}

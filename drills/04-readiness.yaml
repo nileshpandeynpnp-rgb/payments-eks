@@ -1,0 +1,27 @@
+# DRILL 4: Running but 0/1 READY - the readiness probe checks a path that does not exist,
+# so the Pod never gets traffic. busybox httpd serves files from /www on port 8080.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-ready
+  labels: {app: drill-ready, kit: checkride-drill}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: drill-ready}
+  template:
+    metadata:
+      labels: {app: drill-ready, kit: checkride-drill}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c", "mkdir -p /www && echo ok > /www/health && httpd -f -p 8080 -h /www"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}   # wrong: the file is /health
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}

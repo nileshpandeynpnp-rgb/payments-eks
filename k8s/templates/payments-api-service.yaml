@@ -1,0 +1,21 @@
+# Two copies of this are made:
+#   payments-api          -> the LIVE colour (what web and customers use)
+#   payments-api-preview  -> the IDLE colour (only the release tests use it)
+# Switching colour = changing one label in the selector. That is the whole rollback.
+apiVersion: v1
+kind: Service
+metadata:
+  name: __NAME__
+  labels: {app: payments-api, kit: checkride}
+  annotations:
+    release/color: "__COLOR__"
+    release/version: "__VERSION__"
+    release/previous-color: "__PREVIOUS_COLOR__"
+    release/previous-version: "__PREVIOUS_VERSION__"
+    release/switched-at: "__SWITCHED_AT__"
+spec:
+  selector: {app: payments-api, color: __COLOR__}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

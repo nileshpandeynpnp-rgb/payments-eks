@@ -1,0 +1,10 @@
+# Settings shared by the app. Not secret, so a ConfigMap (Day 3).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payments-config
+  labels: {kit: checkride}
+data:
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  PAYMENTS_URL: http://payments-api:8080

@@ -1,0 +1,60 @@
+# One colour of payments-api (blue or green). Both colours exist side by side;
+# the Service "payments-api" decides which one customers reach.
+# __COLOR__, __API_IMAGE__, __VERSION__ and __REPLICAS__ are filled in by scripts/release.ps1.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api-__COLOR__
+  labels: {app: payments-api, color: __COLOR__, kit: checkride}
+  annotations:
+    release/version: "__VERSION__"
+    release/deployed-at: "__DEPLOYED_AT__"
+    release/status: "testing"   # becomes live, standby or failed
+spec:
+  replicas: __REPLICAS__
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {app: payments-api, color: __COLOR__}
+  template:
+    metadata:
+      labels: {app: payments-api, color: __COLOR__, kit: checkride}
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: payments-api, color: __COLOR__}
+      containers:
+        - name: api
+          image: __API_IMAGE__
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: payments-config
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /health/live, port: 8080}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

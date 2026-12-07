@@ -1,0 +1,21 @@
+# PodDisruptionBudgets: during node maintenance (drains), keep at least one
+# Pod of each app running, so payments never stop.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  labels: {kit: checkride}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: web}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: payments-api
+  labels: {kit: checkride}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: payments-api}

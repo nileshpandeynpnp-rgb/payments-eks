@@ -1,0 +1,21 @@
+# DRILL 5: Pending - the Pod asks for more CPU than any node has free, so the scheduler cannot place it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-pending
+  labels: {app: drill-pending, kit: checkride-drill}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: drill-pending}
+  template:
+    metadata:
+      labels: {app: drill-pending, kit: checkride-drill}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sleep", "3600"]
+          resources:
+            requests: {cpu: "64", memory: 16Mi}   # 64 whole CPUs
+            limits: {cpu: "64", memory: 32Mi}

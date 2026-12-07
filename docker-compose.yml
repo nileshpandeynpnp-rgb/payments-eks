@@ -1,0 +1,28 @@
+# Run the whole payments app on your laptop (Step 3), before putting it on EKS.
+#   docker compose up --build        then open http://localhost:8080
+#   docker compose down              to stop it
+services:
+  redis:
+    image: public.ecr.aws/docker/library/redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  payments-api:
+    build:
+      context: ./app/payments-api
+      args:
+        APP_VERSION: 1.0.0-local
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on: [redis]
+
+  web:
+    build:
+      context: ./app/web
+      args:
+        APP_VERSION: 1.0.0-local
+    environment:
+      PAYMENTS_URL: http://payments-api:8080
+    ports:
+      - "8090:8080"
+    depends_on: [payments-api]

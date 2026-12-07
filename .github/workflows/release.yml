@@ -1,0 +1,118 @@
+# CI/CD for the payments platform.
+#   build  (GitHub's cloud machine): unit tests -> build 2 images -> push to GitHub Container Registry
+#   deploy (runner on Nilesh's laptop, whose IP the EKS API allows): blue-green release with 4 gates
+# Every push to main that touches the app, manifests or scripts runs this. You can also run it by hand.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'k8s/**'
+      - 'scripts/**'
+      - 'VERSION'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# Never run two releases at the same time; a second one waits for the first.
+concurrency:
+  group: release-payments
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test, build and push images
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      api_image: ${{ steps.meta.outputs.api_image }}
+      web_image: ${{ steps.meta.outputs.web_image }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Unit tests (both apps)
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install --quiet -r app/payments-api/requirements.txt -r app/payments-api/requirements-dev.txt -r app/web/requirements.txt -r app/web/requirements-dev.txt
+          python -m pytest -q app/payments-api/tests app/web/tests
+
+      - name: Work out the version and image names
+        id: meta
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"            # registry names must be lower case
+          version="$(tr -d '[:space:]' < VERSION)-${GITHUB_SHA::7}"
+          {
+            echo "version=$version"
+            echo "api_image=ghcr.io/$owner/payments-api:$version"
+            echo "web_image=ghcr.io/$owner/payments-web:$version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release version: $version"
+
+      - name: Log in to GitHub Container Registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build and push payments-api image
+        env:
+          IMAGE: ${{ steps.meta.outputs.api_image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          docker build --build-arg "APP_VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t "$IMAGE" app/payments-api
+          docker push "$IMAGE"
+
+      - name: Build and push web image
+        env:
+          IMAGE: ${{ steps.meta.outputs.web_image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          docker build --build-arg "APP_VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t "$IMAGE" app/web
+          docker push "$IMAGE"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Images built for ${{ steps.meta.outputs.version }}"
+            echo "- \`${{ steps.meta.outputs.api_image }}\`"
+            echo "- \`${{ steps.meta.outputs.web_image }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Blue-green release to EKS
+    needs: build
+    runs-on: [self-hosted, eks-laptop]
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Copy images into Amazon ECR (only when variable REGISTRY = ecr)
+        id: ecr
+        if: vars.REGISTRY == 'ecr'
+        shell: powershell
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $env:GHCR_TOKEN | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          .\scripts\promote-to-ecr.ps1 -ApiSource '${{ needs.build.outputs.api_image }}' -WebSource '${{ needs.build.outputs.web_image }}' -Version '${{ needs.build.outputs.version }}' -EcrRepository '${{ vars.ECR_REPOSITORY }}' -Region 'ap-south-1'
+
+      - name: Release (blue-green with 4 gates)
+        shell: powershell
+        run: |
+          if ('${{ vars.KUBECONFIG_PATH }}') { $env:KUBECONFIG = '${{ vars.KUBECONFIG_PATH }}' }
+          $ns = '${{ vars.K8S_NAMESPACE }}'
+          if (-not $ns) { $ns = 'nilesh-p' }
+          .\scripts\release.ps1 -ApiImage '${{ steps.ecr.outputs.api_image || needs.build.outputs.api_image }}' -WebImage '${{ steps.ecr.outputs.web_image || needs.build.outputs.web_image }}' -Version '${{ needs.build.outputs.version }}' -Namespace $ns
+          exit $LASTEXITCODE

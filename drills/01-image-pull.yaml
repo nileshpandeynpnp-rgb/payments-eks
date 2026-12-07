@@ -1,0 +1,21 @@
+# DRILL 1: ErrImagePull / ImagePullBackOff - the image tag does not exist.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-image
+  labels: {app: drill-image, kit: checkride-drill}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: drill-image}
+  template:
+    metadata:
+      labels: {app: drill-image, kit: checkride-drill}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/busybox:9.99-does-not-exist
+          command: ["sleep", "3600"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}

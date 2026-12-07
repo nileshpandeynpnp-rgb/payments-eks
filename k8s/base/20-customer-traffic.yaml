@@ -1,0 +1,58 @@
+# Pretend customers: one payment per second through the real customer path
+# (web -> payments-api -> redis). Its log shows which version answered, so the
+# examiner can watch a release or a rollback happen live:
+#   kubectl logs -f deploy/customer-traffic
+# The release script also uses this Pod to run its tests inside the cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: traffic-script
+  labels: {kit: checkride}
+data:
+  traffic.sh: |
+    i=0
+    while true; do
+      i=$((i + 1))
+      amount=$((i % 500 + 1))
+      if out=$(wget -q -O - -T 4 --post-data "amount=$amount" http://web/api/pay 2>&1); then
+        ver=$(echo "$out" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+        pod=$(echo "$out" | sed -n 's/.*"pod":"\([^"]*\)".*/\1/p')
+        echo "$(date +%H:%M:%S) OK    amount=$amount  api=$ver  pod=$pod"
+      else
+        echo "$(date +%H:%M:%S) FAIL  amount=$amount  $out"
+      fi
+      sleep 1
+    done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customer-traffic
+  labels: {app: customer-traffic, kit: checkride}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: customer-traffic}
+  template:
+    metadata:
+      labels: {app: customer-traffic, kit: checkride}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: traffic
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "/scripts/traffic.sh"]
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: script
+          configMap:
+            name: traffic-script

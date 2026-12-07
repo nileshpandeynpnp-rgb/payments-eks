@@ -1,0 +1,11 @@
+# DRILL 3: Service with no endpoints - the selector has a typo, so it matches no Pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: drill-api
+  labels: {kit: checkride-drill}
+spec:
+  selector: {app: payment-api}   # typo: the Pods are labelled app=payments-api
+  ports:
+    - port: 8080
+      targetPort: 8080
