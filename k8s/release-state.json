@@ -4,8 +4,8 @@
   "live": "blue",
   "versions": {
     "blue": "1.0.0-118fe44",
-    "green": "1.1.0-e3155bf",
-    "web": "1.1.0-e3155bf"
+    "green": "1.2.0-bcbc3ed",
+    "web": "1.2.0-bcbc3ed"
   },
   "previous_live_version": "1.1.0-e3155bf",
   "support_tags": {
@@ -13,6 +13,10 @@
     "busybox": "busybox-1.37"
   },
   "history": [
+    {
+      "at": "2026-12-07T10:41:21Z",
+      "action": "deploy 1.2.0-bcbc3ed to idle colour green"
+    },
     {
       "at": "2026-12-07T10:30:39Z",
       "action": "rollback to blue (1.0.0-118fe44)"
