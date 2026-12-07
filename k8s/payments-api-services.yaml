@@ -25,7 +25,7 @@ metadata:
   labels: {app: payments-api, kit: checkride}
   annotations:
     release/color: "green"
-    release/version: "1.2.0-bcbc3ed"
+    release/version: "1.2.1-73f43db"
 spec:
   selector: {app: payments-api, color: green}
   ports:

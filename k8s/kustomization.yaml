@@ -17,13 +17,13 @@ resources:
 images:
   - name: payments-web
     newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
-    newTag: "web-1.2.0-bcbc3ed"
+    newTag: "web-1.2.1-73f43db"
   - name: payments-api-blue
     newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
     newTag: "api-1.0.0-118fe44"
   - name: payments-api-green
     newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
-    newTag: "api-1.2.0-bcbc3ed"
+    newTag: "api-1.2.1-73f43db"
   - name: public.ecr.aws/docker/library/redis
     newName: 783764579167.dkr.ecr.ap-south-1.amazonaws.com/checkride/nilesh-p
     newTag: "redis-7.4-alpine"
